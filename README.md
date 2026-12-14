@@ -10,6 +10,9 @@ A minimal Enhancement Shaman HUD for WoW: Forever.
 ```
 
 ## Install
+Get it from CurseForge (beta, appears once CurseForge's moderators approve it): https://www.curseforge.com/wow/addons/stormcaller
+or download the zip from this repo's Releases page. Or install by hand:
+
 1. Copy the `Stormcaller` folder into the same `Interface\AddOns` folder as your other addons, such as ShamanPower.
 2. Restart the game or type `/reload`.
 3. If it shows as "out of date" on the character screen, tick **Load out of date AddOns**. You can also set the first number in `Stormcaller.toc` to the number this command prints in game: `/dump (select(4, GetBuildInfo()))`

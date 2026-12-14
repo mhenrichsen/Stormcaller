@@ -135,6 +135,36 @@ PALETTE = {
 
 NUM = font("arialbd.ttf", 16)
 
+# The game's own spell icons, fetched from Wowhead's icon server into a local
+# cache (media/.icons, not committed). Without them the drawn stand-ins are used.
+ICON_NAMES = {
+    "shield": "spell_nature_lightningshield", "wind": "spell_nature_cyclone",
+    "storm": "ability_shaman_stormstrike", "farseer": "spell_nature_bloodlust",
+    "earthshock": "spell_nature_earthshock", "firenova": "spell_fire_sealoffire",
+    "bolt": "spell_nature_lightning", "tremor": "spell_nature_tremortotem",
+    "earth": "spell_nature_earthbindtotem", "fire": "spell_fire_searingtotem",
+    "water": "inv_spear_04", "air": "spell_nature_windfury",
+}
+CACHE = os.path.join(HERE, ".icons")
+
+def real_icon(kind, s):
+    name = ICON_NAMES.get(kind)
+    if not name:
+        return None
+    path = os.path.join(CACHE, name + ".jpg")
+    if not os.path.exists(path):
+        try:
+            import urllib.request
+            os.makedirs(CACHE, exist_ok=True)
+            urllib.request.urlretrieve("https://wow.zamimg.com/images/wow/icons/large/%s.jpg" % name, path)
+        except Exception:
+            return None
+    im = Image.open(path).convert("RGBA")
+    w, h = im.size
+    # same crop as the addon (SetTexCoord 0.08 - 0.92): no baked-in border
+    im = im.crop((round(w * .08), round(h * .08), round(w * .92), round(h * .92)))
+    return im.resize((s, s), Image.LANCZOS)
+
 def text_out(x, y, s, f, fill, anchor="mm", ow=2):
     d.text((x, y), s, font=f, fill=fill, anchor=anchor, stroke_width=int(ow * SS), stroke_fill=(0, 0, 0, 255))
 
@@ -142,8 +172,10 @@ def icon(kind, x, y, size, state="ready", timer=None, count=None, glowc=None, al
     """x, y: centre in screen units; size in screen units (as in the addon)"""
     px, py = P(x, y)
     s = int(size * S * SS)
-    im = icon_base(s, *PALETTE[kind])
-    draw_glyph(im, kind, s)
+    im = real_icon(kind, s)
+    if im is None:
+        im = icon_base(s, *PALETTE[kind])
+        draw_glyph(im, kind, s)
     if state == "cd":
         g = im.convert("LA").convert("RGBA")
         im = Image.blend(im, g, 0.85)

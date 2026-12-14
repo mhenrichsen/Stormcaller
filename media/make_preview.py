@@ -224,17 +224,17 @@ t0, t1 = P(-total / 2, -121 - PIP_H / 2 - 3), P(-total / 2 + total * 0.7, -121 -
 d.rectangle([t0, t1], fill=(90, 190, 255, 230))
 
 # icon row (0, -160): LS 34, WF 34, SS 48, then cooldowns 34
-row = [("shield", 34, dict(alpha=0.5, count="3")), ("wind", 34, dict(timer="!", glowc=(1.0, 0.82, 0.3))),
-       ("storm", 48, dict(glowc=(0.35, 0.75, 1.0))), ("farseer", 34, dict(state="cd", timer="1:24")),
+# Shield & Windfury bar (0, 20): only what's missing; here Windfury ran out
+bwx, bwy, bws = icon("wind", 0, 20, 40, glowc=(1.0, 0.82, 0.3))
+text_out(bwx, bwy, "!", font("arialbd.ttf", 20 * S * 0.7), (255, 210, 80, 255))
+
+row = [("storm", 48, dict(glowc=(0.35, 0.75, 1.0))), ("farseer", 34, dict(state="cd", timer="1:24")),
        ("earthshock", 34, {}), ("firenova", 34, dict(state="cd", timer="4")),]
 width = sum(r[1] for r in row)
 x = -width / 2
 for kind, size, kw in row:
     icon(kind, x + size / 2, -160, size, **kw)
     x += size
-# gold "!" for Windfury
-wx, wy = P(-width / 2 + 34 + 17, -160)
-text_out(wx, wy, "!", font("arialbd.ttf", 17 * S * 0.7), (255, 210, 80, 255))
 
 # totem bar (0, -235): 4 x 40 with timer lines
 ELEM = [("earth", (0.85, 0.60, 0.28), 0.72, "1:26"), ("fire", (1.00, 0.40, 0.14), 0.35, "21"),
@@ -262,7 +262,8 @@ def callout(fx, fy, tx, ty, title, sub, side):
 callout(34, 100, 880, 110, "Lightning Bolt at 5 stacks", "big icon when Maelstrom Weapon is full", "r")
 callout(20, -60, 880, 335, "Cleanse alerts", "poison, disease, fear: which totem to drop", "r")
 callout(-74, -121, 300, 455, "Maelstrom Weapon", "five pips + time left, works in combat", "l")
-callout(60, -160, 880, 510, "Shield, Windfury, Stormstrike", "plus cooldowns: Fire Nova, Rage of the Farseer...", "r")
+callout(-20, 20, 300, 230, "Shield & Windfury", "appears only when one is missing", "l")
+callout(60, -160, 880, 510, "Stormstrike and cooldowns", "Rage of the Farseer, Earth Shock, Fire Nova...", "r")
 callout(-80, -235, 300, 625, "Totem bar", "click to cast, right-click to pick, timers", "l")
 
 # title + caption

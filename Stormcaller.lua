@@ -282,7 +282,7 @@ local buffsReadable = true
 local alertWasActive = {}
 local fearCache = {}
 
-local HUD, Bar, MW, Row, AlertRow, Proc
+local HUD, Bar, MW, Row, AlertRow, Proc, Buffs
 local lsButton, ssButton, wfButton
 local cdButtons = {}
 local alertButtons = {}
@@ -1072,8 +1072,6 @@ end
 local function LayoutRow()
   needLayout = false
   local items = {}
-  if lsButton.spell and known[lsButton.spell] or preview then tinsert(items, lsButton) end
-  if (known["Windfury Weapon"] and DB.windfury) or preview then tinsert(items, wfButton) end
   if known["Stormstrike"] or preview then tinsert(items, ssButton) end
   for _, b in ipairs(cdButtons) do b:Hide() end
   for i, name in ipairs(DB.cooldowns) do
@@ -1093,7 +1091,7 @@ local function LayoutRow()
       tinsert(items, b)
     end
   end
-  lsButton:Hide(); ssButton:Hide(); wfButton:Hide()
+  ssButton:Hide()
 
   local gap, x = 0, 0
   for i, b in ipairs(items) do
@@ -1105,30 +1103,15 @@ local function LayoutRow()
   Row:SetWidth(max(1, x))
 end
 
+-- Shield and Windfury sit on their own bar, which only shows what is missing.
 local function UpdateLightningShield(now)
   local b = lsButton
-  if not b:IsShown() then return end
+  b.need = false
+  if not (known["Lightning Shield"] or preview) then return end
   local aura = playerBuffs["Lightning Shield"]
   if aura then b.lastAura = aura
   elseif not buffsReadable then aura = b.lastAura end -- hidden right now: keep the last state
-  if preview then aura = nil end
-  if aura then
-    b.icon:SetAlpha(0.5)
-    b.icon:SetDesaturated(false)
-    local charges = aura.count or 0
-    b.count:SetText(charges > 0 and charges or "")
-    if charges == 1 then b.ring:SetColor(COLOR.gold[1], COLOR.gold[2], COLOR.gold[3], 1)
-    else b.ring:SetColor(COLOR.dim[1], COLOR.dim[2], COLOR.dim[3], 1) end
-    b.time:SetText("")
-    SetGlow(b, false)
-  else
-    b.icon:SetAlpha(1)
-    b.count:SetText("")
-    b.ring:SetColor(COLOR.gold[1], COLOR.gold[2], COLOR.gold[3], 1)
-    b.time:SetText("!")
-    b.time:SetTextColor(COLOR.gold[1], COLOR.gold[2], COLOR.gold[3])
-    SetGlow(b, true, COLOR.gold)
-  end
+  b.need = preview or not aura
 end
 
 ------------------------------------------------------------------------
@@ -1192,30 +1175,32 @@ end
 
 local function UpdateWindfury(now)
   local b = wfButton
-  if not b:IsShown() then return end
+  b.need = false
+  if not ((known["Windfury Weapon"] and DB.windfury) or preview) then return end
   local has, left = WeaponWindfury(now)
   if has == nil then has, left = b.lastHas, b.lastLeft and (b.lastLeft - now) end
   b.lastHas, b.lastLeft = has, left and (now + left)
   local weapon = P(GetInventoryItemID("player", 16))
-  if preview then has = false end
-  if has or (not weapon and not preview) then
-    b.icon:SetAlpha(0.5)
-    b.icon:SetDesaturated(not weapon)
-    if left and left < 60 and left > 0 then
-      b.time:SetText(floor(left))
-      b.time:SetTextColor(COLOR.gold[1], COLOR.gold[2], COLOR.gold[3])
-      b.icon:SetAlpha(1)
+  b.need = preview or (weapon and not has) or false
+end
+
+-- lay out the missing ones side by side; no bar at all when both are up
+local function UpdateBuffBar()
+  local x = 0
+  for _, b in ipairs({ lsButton, wfButton }) do
+    if b.need then
+      b:ClearAllPoints()
+      b:SetPoint("LEFT", Buffs, "LEFT", x, 0)
+      b:Show()
+      SetGlow(b, true, COLOR.gold)
+      x = x + b:GetWidth()
     else
-      b.time:SetText("")
+      SetGlow(b, false)
+      b:Hide()
     end
-    SetGlow(b, false)
-  else
-    b.icon:SetAlpha(1)
-    b.icon:SetDesaturated(false)
-    b.time:SetText("!")
-    b.time:SetTextColor(COLOR.gold[1], COLOR.gold[2], COLOR.gold[3])
-    SetGlow(b, true, COLOR.gold)
   end
+  Buffs:SetWidth(max(1, x))
+  Buffs:SetShown(x > 0)
 end
 
 local function UpdateStormstrike(now)
@@ -1421,18 +1406,27 @@ local function CreateHUD()
   Proc.eng:SetAllPoints(Proc)
   Proc.eng:SetFrameLevel(Proc:GetFrameLevel() + 3)
 
-  lsButton = MakeIcon(Row, 34)
+  -- Lightning Shield / Windfury reminders: their own piece, hidden while both are up
+  Buffs = CreateFrame("Frame", "StormcallerBuffs", HUD)
+  Buffs:SetSize(1, 40)
+  lsButton = MakeIcon(Buffs, 40)
   lsButton.spell = "Lightning Shield"
   lsButton.icon:SetTexture(select(2, SpellInfo("Lightning Shield")) or "Interface\\Icons\\Spell_Nature_LightningShield")
   lsButton:EnableMouse(true)
   lsButton:SetScript("OnEnter", function(self) ShowTooltip(self, "Lightning Shield") end)
   lsButton:SetScript("OnLeave", GameTooltip_Hide)
 
-  wfButton = MakeIcon(Row, 34)
+  wfButton = MakeIcon(Buffs, 40)
   wfButton.icon:SetTexture(select(2, SpellInfo("Windfury Weapon")) or "Interface\\Icons\\Spell_Nature_Cyclone")
   wfButton:EnableMouse(true)
   wfButton:SetScript("OnEnter", function(self) ShowTooltip(self, "Windfury Weapon") end)
   wfButton:SetScript("OnLeave", GameTooltip_Hide)
+  for _, b in ipairs({ lsButton, wfButton }) do
+    b.ring:SetColor(COLOR.gold[1], COLOR.gold[2], COLOR.gold[3], 1)
+    b.time:SetText("!")
+    b.time:SetTextColor(COLOR.gold[1], COLOR.gold[2], COLOR.gold[3])
+    b:Hide()
+  end
 
   ssButton = MakeIcon(Row, 48)
   ssButton.icon:SetTexture(select(2, SpellInfo("Stormstrike")) or "Interface\\Icons\\Ability_Shaman_Stormstrike")
@@ -1447,6 +1441,7 @@ local function CreateHUD()
   RegisterPiece(MW, "maelstrom", "Maelstrom", 0, -121)
   RegisterPiece(Row, "icons", "Icons", 0, -160)
   RegisterPiece(AlertRow, "alerts", "Alerts", 0, -60)
+  RegisterPiece(Buffs, "buffs", "Shield & Windfury", 0, 20)
   RegisterPiece(Proc, "bolt", "Lightning Bolt", 0, 100)
 end
 
@@ -1501,6 +1496,7 @@ local function OnUpdate(_, dt)
   Safe("proc", UpdateProc, now)
   Safe("lightning shield", UpdateLightningShield, now)
   Safe("windfury", UpdateWindfury, now)
+  Safe("buff bar", UpdateBuffBar, now)
   Safe("stormstrike", UpdateStormstrike, now)
   Safe("cooldowns", UpdateCooldowns, now)
   local alerting = Safe("alerts", UpdateAlerts, now)

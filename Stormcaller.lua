@@ -1104,16 +1104,54 @@ local function LayoutRow()
 end
 
 -- Shield and Windfury sit on their own bar, which only shows what is missing.
+-- Lightning Shield spell IDs (every rank, Classic to Wrath); the buff carries the same ID.
+local LS_IDS = { [324] = true, [325] = true, [905] = true, [945] = true, [8134] = true, [10431] = true,
+                 [10432] = true, [25469] = true, [25472] = true, [49280] = true, [49281] = true }
+
+-- Is Lightning Shield on you? Returns true/false plus how it was found.
+local function HasLightningShield()
+  if playerBuffs["Lightning Shield"] then return true, "buff name" end
+  local _, _, myId = SpellInfo("Lightning Shield")
+  myId = P(myId)
+  for name, e in pairs(playerBuffs) do
+    if (e.id and (LS_IDS[e.id] or e.id == myId)) or name:find("Lightning Shield", 1, true) then
+      return true, "buff id"
+    end
+  end
+  -- ask the game directly; a hidden (secret) answer still means the buff is there
+  if C_UnitAuras then
+    local function there(ok, a)
+      if not ok then return false end
+      if issecret(a) then return true end
+      return a ~= nil
+    end
+    if C_UnitAuras.GetAuraDataBySpellName and
+       there(pcall(C_UnitAuras.GetAuraDataBySpellName, "player", "Lightning Shield", "HELPFUL")) then
+      return true, "game lookup by name"
+    end
+    if myId and C_UnitAuras.GetPlayerAuraBySpellID and there(pcall(C_UnitAuras.GetPlayerAuraBySpellID, myId)) then
+      return true, "game lookup by id"
+    end
+  end
+  return false, "not found"
+end
+
 local function UpdateLightningShield(now)
   local b = lsButton
   if not b then return end
   b.need = false
   b.avail = known["Lightning Shield"] and true or false
   if not (b.avail or preview) then return end
-  local aura = playerBuffs["Lightning Shield"]
-  if aura then b.lastAura = aura
-  elseif not buffsReadable then aura = b.lastAura end -- hidden right now: keep the last state
-  b.need = preview or not aura
+  local has, how = HasLightningShield()
+  b.how = how
+  if has then
+    b.up = true
+  elseif b.castAt and now - b.castAt < 3 then
+    b.up = true          -- just cast: the buff can arrive a moment after the cast
+  elseif buffsReadable then
+    b.up = false
+  end                    -- some buffs hidden right now: keep the last state
+  b.need = preview or not b.up
 end
 
 ------------------------------------------------------------------------
@@ -1607,6 +1645,13 @@ SlashCmdList.STORMCALLER = function(msg)
       :format(sv(c, "IsShown"), sv(c, "IsVisible"), sv(MW.eng, "IsVisible"), #mwButtons))
     Print("in combat=" .. tostring(InCombatLockdown()) ..
           "  buffs readable=" .. tostring(buffsReadable) .. (firstErr and ("  first error: " .. firstErr) or ""))
+    if lsButton then
+      local has, how = HasLightningShield()
+      local names = {}
+      for n, e in pairs(playerBuffs) do names[#names + 1] = n .. "#" .. tostring(e.id) end
+      Print(("shield: found=%s (%s) up=%s missing=%s  your buffs: %s"):format(tostring(has), how,
+        tostring(lsButton.up), tostring(lsButton.need), table.concat(names, ", ")))
+    end
     for _, name in ipairs(DB.cooldowns) do
       local _, _, id = SpellInfo(name)
       local at = cdMem.castAt[name]
@@ -1754,6 +1799,7 @@ ev:SetScript("OnEvent", function(self, event, ...)
     if not name or not plain(name) then return end
     local base = (name:gsub("%s+[IVXL]+$", ""))
     if base == "Stormstrike" then NoteCast(base); ssButton.cdDirty = true end
+    if base == "Lightning Shield" and lsButton then lsButton.castAt, lsButton.up = GetTime(), true end
     for _, b in ipairs(cdButtons) do
       if b.spell == name or b.spell == base then NoteCast(b.spell); b.cdDirty = true end
     end

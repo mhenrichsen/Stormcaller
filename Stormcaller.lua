@@ -1108,33 +1108,44 @@ end
 local LS_IDS = { [324] = true, [325] = true, [905] = true, [945] = true, [8134] = true, [10431] = true,
                  [10432] = true, [25469] = true, [25472] = true, [49280] = true, [49281] = true }
 
--- Is Lightning Shield on you? Returns true/false plus how it was found.
+-- Ask the game directly whether the shield is on. Works even where the buff
+-- list is hidden (instances, combat on WoW: Forever).
+-- Returns true (there), false (the game says no) or nil (couldn't ask), plus a trace.
+local function LookupShield(myId)
+  if not C_UnitAuras then return nil, "no lookup" end
+  local asked, trace = false, {}
+  local function ask(label, fn, ...)
+    if not fn then return false end
+    local ok, a = pcall(fn, ...)
+    if not ok then trace[#trace + 1] = label .. "=error"; return false end
+    asked = true
+    if issecret(a) then trace[#trace + 1] = label .. "=hidden"; return true end
+    trace[#trace + 1] = label .. "=" .. (a ~= nil and "yes" or "no")
+    return a ~= nil
+  end
+  local found = ask("byName", C_UnitAuras.GetAuraDataBySpellName, "player", "Lightning Shield", "HELPFUL")
+  if myId and ask("byId", C_UnitAuras.GetPlayerAuraBySpellID, myId) then found = true end
+  if found then return true, table.concat(trace, " ") end
+  if asked then return false, table.concat(trace, " ") end
+  return nil, table.concat(trace, " ")
+end
+
+-- Is Lightning Shield on you? Returns found, how, and the game lookup's answer.
 local function HasLightningShield()
-  if playerBuffs["Lightning Shield"] then return true, "buff name" end
   local _, _, myId = SpellInfo("Lightning Shield")
   myId = P(myId)
+  local look, trace = LookupShield(myId)
+  if playerBuffs["Lightning Shield"] then return true, "buff list", look, trace end
   for name, e in pairs(playerBuffs) do
     if (e.id and (LS_IDS[e.id] or e.id == myId)) or name:find("Lightning Shield", 1, true) then
-      return true, "buff id"
+      return true, "buff list (id)", look, trace
     end
   end
-  -- ask the game directly; a hidden (secret) answer still means the buff is there
-  if C_UnitAuras then
-    local function there(ok, a)
-      if not ok then return false end
-      if issecret(a) then return true end
-      return a ~= nil
-    end
-    if C_UnitAuras.GetAuraDataBySpellName and
-       there(pcall(C_UnitAuras.GetAuraDataBySpellName, "player", "Lightning Shield", "HELPFUL")) then
-      return true, "game lookup by name"
-    end
-    if myId and C_UnitAuras.GetPlayerAuraBySpellID and there(pcall(C_UnitAuras.GetPlayerAuraBySpellID, myId)) then
-      return true, "game lookup by id"
-    end
-  end
-  return false, "not found"
+  if look then return true, "game lookup", look, trace end
+  return false, "not found", look, trace
 end
+
+local LS_DURATION = 600 -- seconds; used only when nothing else can tell
 
 local function UpdateLightningShield(now)
   local b = lsButton
@@ -1142,15 +1153,22 @@ local function UpdateLightningShield(now)
   b.need = false
   b.avail = known["Lightning Shield"] and true or false
   if not (b.avail or preview) then return end
-  local has, how = HasLightningShield()
+  local has, how, look = HasLightningShield()
   b.how = how
+  -- the game lookup has seen the shield: from now on its "no" can be trusted too
+  if look == true then DB.lsLookupOK = true end
   if has then
     b.up = true
+    if how ~= "game lookup" then b.seenAt = now end
   elseif b.castAt and now - b.castAt < 3 then
     b.up = true          -- just cast: the buff can arrive a moment after the cast
   elseif buffsReadable then
-    b.up = false
-  end                    -- some buffs hidden right now: keep the last state
+    b.up = false         -- the whole buff list is readable and it isn't there
+  elseif look == false and DB.lsLookupOK then
+    b.up = false         -- buff list hidden, but the game lookup says it's gone
+  elseif b.up and b.castAt and now - b.castAt > LS_DURATION then
+    b.up = false         -- nothing can tell: assume it ran out after its full length
+  end                    -- otherwise keep the last state
   b.need = preview or not b.up
 end
 
@@ -1646,11 +1664,14 @@ SlashCmdList.STORMCALLER = function(msg)
     Print("in combat=" .. tostring(InCombatLockdown()) ..
           "  buffs readable=" .. tostring(buffsReadable) .. (firstErr and ("  first error: " .. firstErr) or ""))
     if lsButton then
-      local has, how = HasLightningShield()
+      local has, how, look, trace = HasLightningShield()
       local names = {}
       for n, e in pairs(playerBuffs) do names[#names + 1] = n .. "#" .. tostring(e.id) end
-      Print(("shield: found=%s (%s) up=%s missing=%s  your buffs: %s"):format(tostring(has), how,
-        tostring(lsButton.up), tostring(lsButton.need), table.concat(names, ", ")))
+      local at = lsButton.castAt
+      Print(("shield: found=%s (%s) up=%s missing=%s  lookup=%s [%s] trusted=%s  cast=%s  your buffs: %s")
+        :format(tostring(has), how, tostring(lsButton.up), tostring(lsButton.need), tostring(look), trace,
+                tostring(DB.lsLookupOK or false), at and (floor(GetTime() - at) .. "s ago") or "-",
+                table.concat(names, ", ")))
     end
     for _, name in ipairs(DB.cooldowns) do
       local _, _, id = SpellInfo(name)

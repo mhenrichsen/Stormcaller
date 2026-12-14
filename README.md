@@ -2,10 +2,12 @@
 
 A minimal Enhancement Shaman HUD for WoW: Forever.
 
+![Stormcaller HUD](media/preview.png)
+
 ```
            [TREMOR] [POISON]            <- alerts, only when needed
               ▮▮▮▮▮  MAELSTROM          <- Maelstrom Weapon stacks + timer
-        [LS]  [ STORMSTRIKE ]  [RotF] [ES]
+        [LS] [WF] [ STORMSTRIKE ] [RotF] [ES] [FN]
          [Earth] [Fire] [Water] [Air]   <- totem bar
 ```
 
@@ -22,7 +24,7 @@ or download the zip from this repo's Releases page. Or install by hand:
 - **Alerts**: an alert appears when a group member has a poison or disease, or is feared, charmed or slept. Fear casts from enemies while you're in combat also trigger the Tremor alert. An alert clears once the matching totem is down.
 - **Lightning Shield**: pulses gold with `!` when it's missing. Otherwise it's dimmed and shows your charges, and the border turns gold at 1 charge.
 - **Stormstrike**: glows blue when it's ready on a valid target, turns red when you're out of range, and shows the timer while it's on cooldown.
-- **Cooldowns**: a gold flash when one comes off cooldown, and a blue glow with the buff timer while Rage of the Farseer (or a racial) is active.
+- **Cooldowns** (Rage of the Farseer, Earth Shock, Fire Nova, racials): a gold flash when one comes off cooldown, and a blue glow with the buff timer while Rage of the Farseer (or a racial) is active.
 
 ## Commands
 | Command | Effect |
@@ -44,4 +46,4 @@ Keybinds: make macros such as `/click StormcallerTotemEarth` (or Fire, Water, Ai
 Spell names are matched in English, so the addon needs an English game client.
 
 ## Repository
-The addon is `Stormcaller.toc` and `Stormcaller.lua`. `media/` holds the logo and the script that draws it (`python media/make_logo.py`).
+The addon is `Stormcaller.toc` and `Stormcaller.lua`. `media/` holds the logo, the HUD illustration and the scripts that draw them (`python media/make_logo.py`, `python media/make_preview.py`).

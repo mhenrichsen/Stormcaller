@@ -29,7 +29,7 @@ local DEFAULTS = {
   maelstrom = true,
   windfury  = true,            -- warn when no weapon has Windfury
   alerts    = { poison = true, disease = true, fear = true },
-  cooldowns = { "Rage of the Farseer", "Earth Shock", "Blood Fury", "Berserking" },
+  cooldowns = { "Rage of the Farseer", "Earth Shock", "Fire Nova", "Blood Fury", "Berserking" },
   cdDur = {}, -- spell -> full cooldown length, learned out of combat
   totems    = {},              -- chosen totem per element
   observed  = {},              -- totem name -> element, learned from GetTotemInfo
@@ -1659,6 +1659,16 @@ ev:SetScript("OnEvent", function(self, event, ...)
       StormcallerDB = StormcallerDB or {}
       DB = StormcallerDB
       CopyDefaults(DEFAULTS, DB)
+      -- 1.0.2: Fire Nova joined the default cooldowns; add it once to saved lists
+      if not DB.addedFireNova then
+        DB.addedFireNova = true
+        local has, at = false, #DB.cooldowns + 1
+        for i, n in ipairs(DB.cooldowns) do
+          if n == "Fire Nova" then has = true end
+          if n == "Earth Shock" then at = i + 1 end
+        end
+        if not has then tinsert(DB.cooldowns, at, "Fire Nova") end
+      end
       cdMem.dur = DB.cdDur
     end
 

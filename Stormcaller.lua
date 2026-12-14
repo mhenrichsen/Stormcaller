@@ -1106,8 +1106,10 @@ end
 -- Shield and Windfury sit on their own bar, which only shows what is missing.
 local function UpdateLightningShield(now)
   local b = lsButton
+  if not b then return end
   b.need = false
-  if not (known["Lightning Shield"] or preview) then return end
+  b.avail = known["Lightning Shield"] and true or false
+  if not (b.avail or preview) then return end
   local aura = playerBuffs["Lightning Shield"]
   if aura then b.lastAura = aura
   elseif not buffsReadable then aura = b.lastAura end -- hidden right now: keep the last state
@@ -1175,8 +1177,10 @@ end
 
 local function UpdateWindfury(now)
   local b = wfButton
+  if not b then return end
   b.need = false
-  if not ((known["Windfury Weapon"] and DB.windfury) or preview) then return end
+  b.avail = (known["Windfury Weapon"] and DB.windfury) and true or false
+  if not (b.avail or preview) then return end
   local has, left = WeaponWindfury(now)
   if has == nil then has, left = b.lastHas, b.lastLeft and (b.lastLeft - now) end
   b.lastHas, b.lastLeft = has, left and (now + left)
@@ -1184,23 +1188,62 @@ local function UpdateWindfury(now)
   b.need = preview or (weapon and not has) or false
 end
 
--- lay out the missing ones side by side; no bar at all when both are up
-local function UpdateBuffBar()
+-- The two buttons are secure (click to cast), so they can only be shown, hidden
+-- or moved out of combat. Out of combat: only the missing ones, side by side,
+-- and no bar at all while both are up. When combat starts every button you can
+-- use is put in place; during combat only its picture comes and goes.
+local function LayoutBuffs(forCombat)
+  if InCombatLockdown() then return end
   local x = 0
   for _, b in ipairs({ lsButton, wfButton }) do
-    if b.need then
+    if b.need or (forCombat and b.avail) then
       b:ClearAllPoints()
       b:SetPoint("LEFT", Buffs, "LEFT", x, 0)
       b:Show()
-      SetGlow(b, true, COLOR.gold)
       x = x + b:GetWidth()
     else
-      SetGlow(b, false)
       b:Hide()
     end
   end
   Buffs:SetWidth(max(1, x))
   Buffs:SetShown(x > 0)
+end
+
+local function ShowFace(b, on)
+  b.icon:SetShown(on)
+  b.time:SetShown(on)
+  SetGlow(b, on, COLOR.gold)
+end
+
+local function UpdateBuffBar()
+  if not Buffs then return end
+  if not InCombatLockdown() then
+    local sig = (lsButton.need and 1 or 0) + (wfButton.need and 2 or 0)
+    if Buffs.sig ~= sig then Buffs.sig = sig; LayoutBuffs(false) end
+  end
+  ShowFace(lsButton, lsButton.need and lsButton:IsShown())
+  ShowFace(wfButton, wfButton.need and wfButton:IsShown())
+end
+
+local function CreateBuffBar()
+  Buffs = CreateFrame("Frame", "StormcallerBuffs", UIParent, "SecureHandlerBaseTemplate")
+  Buffs:SetSize(1, 40)
+  local function make(name, spell, fallback)
+    local b = MakeIcon(Buffs, 40, name, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type", "spell")
+    b:SetAttribute("spell", spell)
+    b.icon:SetTexture(select(2, SpellInfo(spell)) or fallback)
+    b.time:SetText("!")
+    b.time:SetTextColor(COLOR.gold[1], COLOR.gold[2], COLOR.gold[3])
+    b:Hide()
+    return b
+  end
+  lsButton = make("StormcallerShieldButton", "Lightning Shield", "Interface\\Icons\\Spell_Nature_LightningShield")
+  lsButton.spell = "Lightning Shield"
+  wfButton = make("StormcallerWindfuryButton", "Windfury Weapon", "Interface\\Icons\\Spell_Nature_Cyclone")
+  Buffs:Hide()
+  RegisterPiece(Buffs, "buffs", "Shield & Windfury", 0, 20, true)
 end
 
 local function UpdateStormstrike(now)
@@ -1406,28 +1449,6 @@ local function CreateHUD()
   Proc.eng:SetAllPoints(Proc)
   Proc.eng:SetFrameLevel(Proc:GetFrameLevel() + 3)
 
-  -- Lightning Shield / Windfury reminders: their own piece, hidden while both are up
-  Buffs = CreateFrame("Frame", "StormcallerBuffs", HUD)
-  Buffs:SetSize(1, 40)
-  lsButton = MakeIcon(Buffs, 40)
-  lsButton.spell = "Lightning Shield"
-  lsButton.icon:SetTexture(select(2, SpellInfo("Lightning Shield")) or "Interface\\Icons\\Spell_Nature_LightningShield")
-  lsButton:EnableMouse(true)
-  lsButton:SetScript("OnEnter", function(self) ShowTooltip(self, "Lightning Shield") end)
-  lsButton:SetScript("OnLeave", GameTooltip_Hide)
-
-  wfButton = MakeIcon(Buffs, 40)
-  wfButton.icon:SetTexture(select(2, SpellInfo("Windfury Weapon")) or "Interface\\Icons\\Spell_Nature_Cyclone")
-  wfButton:EnableMouse(true)
-  wfButton:SetScript("OnEnter", function(self) ShowTooltip(self, "Windfury Weapon") end)
-  wfButton:SetScript("OnLeave", GameTooltip_Hide)
-  for _, b in ipairs({ lsButton, wfButton }) do
-    b.ring:SetColor(COLOR.gold[1], COLOR.gold[2], COLOR.gold[3], 1)
-    b.time:SetText("!")
-    b.time:SetTextColor(COLOR.gold[1], COLOR.gold[2], COLOR.gold[3])
-    b:Hide()
-  end
-
   ssButton = MakeIcon(Row, 48)
   ssButton.icon:SetTexture(select(2, SpellInfo("Stormstrike")) or "Interface\\Icons\\Ability_Shaman_Stormstrike")
   ssButton.time:SetFont(NUMFONT, 26, "THICKOUTLINE")
@@ -1441,7 +1462,6 @@ local function CreateHUD()
   RegisterPiece(MW, "maelstrom", "Maelstrom", 0, -121)
   RegisterPiece(Row, "icons", "Icons", 0, -160)
   RegisterPiece(AlertRow, "alerts", "Alerts", 0, -60)
-  RegisterPiece(Buffs, "buffs", "Shield & Windfury", 0, 20)
   RegisterPiece(Proc, "bolt", "Lightning Bolt", 0, 100)
 end
 
@@ -1508,6 +1528,10 @@ local function OnUpdate(_, dt)
   if Bar and Bar.alpha ~= a and not InCombatLockdown() then
     Bar.alpha = a
     Bar:SetAlpha(a)
+  end
+  if Buffs and Buffs.alpha ~= a and not InCombatLockdown() then
+    Buffs.alpha = a
+    Buffs:SetAlpha(a)
   end
 end
 
@@ -1676,6 +1700,7 @@ ev:SetScript("OnEvent", function(self, event, ...)
       self.pendingBar = true
     else
       CreateTotemBar()
+      CreateBuffBar()
     end
     SetLocked(DB.locked)
     HUD:SetScript("OnUpdate", OnUpdate)
@@ -1709,6 +1734,10 @@ ev:SetScript("OnEvent", function(self, event, ...)
   elseif event == "PLAYER_REGEN_DISABLED" then
     -- fires just before combat lockdown starts: last safe moment to show the bar fully
     if Bar and not InCombatLockdown() then Bar.alpha = 1; Bar:SetAlpha(1) end
+    if Buffs and not InCombatLockdown() then
+      Buffs.alpha = 1; Buffs:SetAlpha(1)
+      LayoutBuffs(true); Buffs.sig = nil -- lay it out again after combat
+    end
 
   elseif event == "SPELL_UPDATE_COOLDOWN" then
     -- the one moment isOnGCD can be trusted: latch it for every spell we show
@@ -1761,7 +1790,8 @@ ev:SetScript("OnEvent", function(self, event, ...)
     if self.pendingBar then
       self.pendingBar = nil
       CreateTotemBar()
-      if not DB.locked then Bar.mover:Show() end
+      CreateBuffBar()
+      if not DB.locked then Bar.mover:Show(); Buffs.mover:Show() end
     end
     if needRebuild then RebuildTotems() end
 

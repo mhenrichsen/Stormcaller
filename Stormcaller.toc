@@ -1,7 +1,7 @@
 ## Interface: 11507, 11508, 16001
 ## Title: |cff3fa9ffStorm|rcaller
 ## Notes: Minimal Enhancement Shaman HUD - totem bar, tremor/poison/disease alerts, Lightning Shield, Stormstrike, Maelstrom Weapon and cooldowns.
-## Version: 1.0.3
+## Version: 1.0.4
 ## SavedVariablesPerCharacter: StormcallerDB
 
 Stormcaller.lua

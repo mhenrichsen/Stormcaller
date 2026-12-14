@@ -227,6 +227,11 @@ local function TotemState(slot)
     shadowTotems[slot] = nil
     return false
   end
+  -- the rest is hidden, but a readable "no totem here" still ends the timer
+  if ok and plain(have) and not have then
+    shadowTotems[slot] = nil
+    return false
+  end
   local s = shadowTotems[slot]
   if s and (s.dur <= 0 or s.start + s.dur > GetTime()) then
     return true, s.name, s.start, s.dur, s.icon, false
@@ -1671,7 +1676,8 @@ ev:SetScript("OnEvent", function(self, event, ...)
     -- some events are restricted on newer clients: register each one on its own
     for _, e in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
                          "UNIT_AURA", "GROUP_ROSTER_UPDATE", "SPELL_UPDATE_COOLDOWN",
-                         "UNIT_SPELLCAST_SUCCEEDED" }) do
+                         "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_TOTEM_UPDATE", "PLAYER_DEAD",
+                         "PLAYER_ENTERING_WORLD" }) do
       pcall(self.RegisterEvent, self, e)
     end
     -- The combat log is off-limits to addons on the modern engine (WoW: Forever):
@@ -1727,6 +1733,19 @@ ev:SetScript("OnEvent", function(self, event, ...)
     elseif base:find("Totemic Call", 1, true) or base:find("Totemic Recall", 1, true) then
       wipe(shadowTotems)
     end
+
+  elseif event == "PLAYER_TOTEM_UPDATE" then
+    -- A totem slot changed. If we didn't just place a totem there, the old one
+    -- is gone: killed, out of range, timed out or replaced by something else.
+    local slot = ...
+    if plain(slot) and type(slot) == "number" then
+      local s = shadowTotems[slot]
+      if s and GetTime() - s.start > 0.5 then shadowTotems[slot] = nil end
+    end
+
+  elseif event == "PLAYER_DEAD" or event == "PLAYER_ENTERING_WORLD" then
+    -- dying or changing zones takes all your totems with it
+    wipe(shadowTotems)
 
   elseif event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
     ScanSpellbook()
